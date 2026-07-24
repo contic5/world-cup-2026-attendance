@@ -1,60 +1,90 @@
 import './style.css'
-import typescriptLogo from './assets/typescript.svg'
-import viteLogo from './assets/vite.svg'
-import heroImg from './assets/hero.png'
-import { setupCounter } from './counter.ts'
+import Chart from 'chart.js/auto';
+import get_data from './read_excel';
 
-document.querySelector<HTMLDivElement>('#app')!.innerHTML = `
-<section id="center">
-  <div class="hero">
-    <img src="${heroImg}" class="base" width="170" height="179">
-    <img src="${typescriptLogo}" class="framework" alt="TypeScript logo"/>
-    <img src="${viteLogo}" class="vite" alt="Vite logo" />
-  </div>
-  <div>
-    <h1>Get started</h1>
-    <p>Edit <code>src/main.ts</code> and save to test <code>HMR</code></p>
-  </div>
-  <button id="counter" type="button" class="counter"></button>
-</section>
+function get_unique_values(data:any,column:string)
+{
+  let names_set=new Set<string>();
+  for(let i=0;i<data.length;i++)
+  {
+    names_set.add(data[i][column]);
+  }
+  return [...names_set];
+}
+//Round number to specific places
+function round(num:number,places:number)
+{
+  num*=Math.pow(10,places);
+  num=Math.round(num);
+  return num/Math.pow(10,places);
+}
 
-<div class="ticks"></div>
+//Get average values for a category column based on a value column.
+function get_average_values(data:any,category_column:string,value_column:string)
+{
+  let sorted_data=[...data];
+  sorted_data.sort((a:any,b:any) => a[category_column].localeCompare(b[category_column]));
 
-<section id="next-steps">
-  <div id="docs">
-    <svg class="icon" role="presentation" aria-hidden="true"><use href="/icons.svg#documentation-icon"></use></svg>
-    <h2>Documentation</h2>
-    <p>Your questions, answered</p>
-    <ul>
-      <li>
-        <a href="https://vite.dev/" target="_blank">
-          <img class="logo" src="${viteLogo}" alt="" />
-          Explore Vite
-        </a>
-      </li>
-      <li>
-        <a href="https://www.typescriptlang.org" target="_blank">
-          <img class="button-icon" src="${typescriptLogo}" alt="">
-          Learn more
-        </a>
-      </li>
-    </ul>
-  </div>
-  <div id="social">
-    <svg class="icon" role="presentation" aria-hidden="true"><use href="/icons.svg#social-icon"></use></svg>
-    <h2>Connect with us</h2>
-    <p>Join the Vite community</p>
-    <ul>
-      <li><a href="https://github.com/vitejs/vite" target="_blank"><svg class="button-icon" role="presentation" aria-hidden="true"><use href="/icons.svg#github-icon"></use></svg>GitHub</a></li>
-      <li><a href="https://chat.vite.dev/" target="_blank"><svg class="button-icon" role="presentation" aria-hidden="true"><use href="/icons.svg#discord-icon"></use></svg>Discord</a></li>
-      <li><a href="https://x.com/vite_js" target="_blank"><svg class="button-icon" role="presentation" aria-hidden="true"><use href="/icons.svg#x-icon"></use></svg>X.com</a></li>
-      <li><a href="https://bsky.app/profile/vite.dev" target="_blank"><svg class="button-icon" role="presentation" aria-hidden="true"><use href="/icons.svg#bluesky-icon"></use></svg>Bluesky</a></li>
-    </ul>
-  </div>
-</section>
+  let count=0;
+  let sum=0;
+  let target_value=sorted_data[0][category_column];
+  let averages:number[]=[];
 
-<div class="ticks"></div>
-<section id="spacer"></section>
-`
+  //Loop through filtered_weather_data to find the count and heat index sum for each month.
+  for(let i=0;i<sorted_data.length;i++)
+  {
+    //Once we are done with a month, calculate the average heat index for that month.
+    if(sorted_data[i][category_column]!=target_value)
+    {
+      target_value=sorted_data[i][category_column];
+      averages.push(round(sum/count,2));
+      sum=0;
+      count=0;
+    }
+    sum+=sorted_data[i][value_column];
+    count+=1;
+  }
+  averages.push(round(sum/count,2));
+  return averages;
+}
+async function main()
+{
+  match_data=await get_data("World_Cup_2026_Matches_Stable.xlsx","Sheet1");
+  console.log(match_data);
+  let results_canvas=document.getElementById("results_canvas") as HTMLCanvasElement;
 
-setupCounter(document.querySelector<HTMLButtonElement>('#counter')!)
+  let round_names:string[]=get_unique_values(match_data,"round");
+  let round_averages:number[]=get_average_values(match_data,"round","Attendance");
+  console.log(round_names);
+  console.log(round_averages);
+
+  let chart=new Chart(
+    results_canvas,
+    {
+      type: 'bar',
+      data: {
+        labels:round_names,
+        datasets: [
+          {
+            label: 'Average Attendance',
+            data: round_averages
+          }
+        ]
+      },
+      options:{
+        scales: 
+        {
+          /*
+          y: {
+            min: 0,
+            max: 160
+          }
+          */
+        },
+      },
+    }
+  );
+}
+
+let match_data=[];
+main()
